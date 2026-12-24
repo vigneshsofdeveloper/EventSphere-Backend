@@ -5,12 +5,9 @@ import java.util.List;
 import java.util.Optional;
 
 import org.springframework.data.jpa.repository.JpaRepository;
-import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
-
-import jakarta.persistence.LockModeType;
 
 import com.eventsphere.entity.Event;
 import com.eventsphere.entity.User;
@@ -31,8 +28,11 @@ public interface EventRepository extends JpaRepository<Event, Long> {
     long countByOrganizerEmail(String email);
 
     // Lock event while processing a ticket booking
-    @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query("SELECT e FROM Event e WHERE e.id = :eventId")
+    // Native SQL avoids Hibernate's FOR UPDATE OF alias syntax
+    @Query(
+        value = "SELECT * FROM events WHERE id = :eventId FOR UPDATE",
+        nativeQuery = true
+    )
     Optional<Event> findByIdForUpdate(
             @Param("eventId") Long eventId
     );
