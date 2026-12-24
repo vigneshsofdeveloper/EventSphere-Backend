@@ -57,14 +57,17 @@ public class SecurityConfig {
         return configuration.getAuthenticationManager();
     }
 
-    // Allow React frontend to communicate with Spring Boot
+    // CORS configuration for local React and deployed Vercel frontend
     @Bean
     public CorsConfigurationSource corsConfigurationSource() {
 
         CorsConfiguration configuration = new CorsConfiguration();
 
         configuration.setAllowedOrigins(
-                List.of("http://localhost:5173")
+                List.of(
+                        "http://localhost:5173",
+                        "https://eventsphere-frontend-tan.vercel.app"
+                )
         );
 
         configuration.setAllowedMethods(
@@ -90,9 +93,7 @@ public class SecurityConfig {
             throws Exception {
 
         http
-
             .cors(cors -> {})
-
             .csrf(csrf -> csrf.disable())
 
             .sessionManagement(session ->
