@@ -4,9 +4,9 @@ package com.eventsphere.service;
 import java.util.ArrayList;
 import java.util.List;
 
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.mail.MailException;
 
 import jakarta.persistence.EntityManager;
 
@@ -14,7 +14,6 @@ import com.eventsphere.dto.PaymentResponseDTO;
 import com.eventsphere.dto.TicketResponseDTO;
 import com.eventsphere.entity.Booking;
 import com.eventsphere.entity.Payment;
-
 import com.eventsphere.repository.BookingRepository;
 import com.eventsphere.repository.PaymentRepository;
 import com.eventsphere.repository.EventRepository;
@@ -26,23 +25,23 @@ public class PaymentService {
     private final BookingRepository bookingRepository;
     private final EventRepository eventRepository;
     private final EntityManager entityManager;
-    private final EmailService emailService;
     private final TicketService ticketService;
+    private final ApplicationEventPublisher eventPublisher;
 
     public PaymentService(
             PaymentRepository paymentRepository,
             BookingRepository bookingRepository,
             EventRepository eventRepository,
             EntityManager entityManager,
-            EmailService emailService,
-            TicketService ticketService) {
+            TicketService ticketService,
+            ApplicationEventPublisher eventPublisher) {
 
         this.paymentRepository = paymentRepository;
         this.bookingRepository = bookingRepository;
         this.eventRepository = eventRepository;
         this.entityManager = entityManager;
-        this.emailService = emailService;
         this.ticketService = ticketService;
+        this.eventPublisher = eventPublisher;
     }
 
     // PROCESS SIMULATED PAYMENT
@@ -90,8 +89,6 @@ public class PaymentService {
         payment.setBooking(booking);
         payment.setAmount(booking.getTotalAmount());
 
-        boolean emailSent = false;
-
         List<TicketResponseDTO> generatedTickets =
                 new ArrayList<>();
 
@@ -117,32 +114,22 @@ public class PaymentService {
             generatedTickets =
                     ticketService.generateTickets(booking);
 
-            // Send email only after successful payment
-            try {
+            // Queue confirmation email.
+            // BookingEmailListener sends it asynchronously
+            // after the transaction successfully commits.
+            eventPublisher.publishEvent(booking.getId());
 
-                emailService.sendBookingConfirmation(booking);
-
-                emailSent = true;
-
-                System.out.println(
-                        "Booking confirmation email sent to: "
-                        + booking.getCustomer().getEmail());
-
-            } catch (MailException e) {
-
-                emailSent = false;
-
-                // Email failure should not cancel successful payment
-                System.err.println(
-                        "Failed to send booking confirmation email: "
-                        + e.getMessage());
-            }
+            System.out.println(
+                    "Booking confirmation email queued for booking: "
+                    + booking.getId());
         }
 
-        // Return payment, booking, email and ticket information
+        // Return payment, booking and ticket information.
+        // emailSent is false because background delivery
+        // has not yet been confirmed.
         return new PaymentResponseDTO(
                 savedPayment,
-                emailSent,
+                false,
                 generatedTickets);
     }
 }
