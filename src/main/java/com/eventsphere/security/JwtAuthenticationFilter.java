@@ -6,6 +6,7 @@ import java.io.IOException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import org.springframework.http.HttpMethod;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.core.userdetails.UserDetails;
@@ -34,6 +35,13 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
         this.jwtService = jwtService;
         this.userDetailsService = userDetailsService;
+    }
+
+    // Skip JWT processing for CORS preflight requests
+    @Override
+    protected boolean shouldNotFilter(HttpServletRequest request) {
+
+        return HttpMethod.OPTIONS.matches(request.getMethod());
     }
 
     @Override
@@ -96,8 +104,13 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                             "User authorities: {}",
                             userDetails.getAuthorities()
                     );
+
                 } else {
-                    logger.warn("Invalid or disabled JWT user: {}", email);
+
+                    logger.warn(
+                            "Invalid or disabled JWT user: {}",
+                            email
+                    );
                 }
             }
 
@@ -105,7 +118,10 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
             SecurityContextHolder.clearContext();
 
-            logger.warn("JWT user not found: {}", exception.getMessage());
+            logger.warn(
+                    "JWT user not found: {}",
+                    exception.getMessage()
+            );
 
         } catch (Exception exception) {
 

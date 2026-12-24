@@ -39,6 +39,10 @@ public class SecurityConfig {
         this.passwordEncoder = passwordEncoder;
     }
 
+    // ==========================================
+    // AUTHENTICATION PROVIDER
+    // ==========================================
+
     @Bean
     public DaoAuthenticationProvider authenticationProvider() {
 
@@ -50,6 +54,10 @@ public class SecurityConfig {
         return provider;
     }
 
+    // ==========================================
+    // AUTHENTICATION MANAGER
+    // ==========================================
+
     @Bean
     public AuthenticationManager authenticationManager(
             AuthenticationConfiguration configuration) throws Exception {
@@ -57,12 +65,16 @@ public class SecurityConfig {
         return configuration.getAuthenticationManager();
     }
 
-    // CORS configuration for local React and deployed Vercel frontend
+    // ==========================================
+    // CORS CONFIGURATION
+    // ==========================================
+
     @Bean
     public CorsConfigurationSource corsConfigurationSource() {
 
         CorsConfiguration configuration = new CorsConfiguration();
 
+        // Allowed frontend origins
         configuration.setAllowedOrigins(
                 List.of(
                         "http://localhost:5173",
@@ -70,15 +82,28 @@ public class SecurityConfig {
                 )
         );
 
+        // Allowed HTTP methods
         configuration.setAllowedMethods(
-                List.of("GET", "POST", "PUT", "DELETE", "OPTIONS")
+                List.of(
+                        "GET",
+                        "POST",
+                        "PUT",
+                        "DELETE",
+                        "PATCH",
+                        "OPTIONS"
+                )
         );
 
+        // Allow request headers, including Authorization
         configuration.setAllowedHeaders(
-                List.of("Authorization", "Content-Type")
+                List.of("*")
         );
 
+        // Allow JWT Authorization headers and credentials
         configuration.setAllowCredentials(true);
+
+        // Cache preflight response for one hour
+        configuration.setMaxAge(3600L);
 
         UrlBasedCorsConfigurationSource source =
                 new UrlBasedCorsConfigurationSource();
@@ -88,99 +113,129 @@ public class SecurityConfig {
         return source;
     }
 
+    // ==========================================
+    // SECURITY FILTER CHAIN
+    // ==========================================
+
     @Bean
-    public SecurityFilterChain securityFilterChain(HttpSecurity http)
-            throws Exception {
+    public SecurityFilterChain securityFilterChain(
+            HttpSecurity http) throws Exception {
 
         http
-            .cors(cors -> {})
+
+            // Enable CORS
+            .cors(cors -> cors.configurationSource(
+                    corsConfigurationSource()
+            ))
+
+            // Disable CSRF for stateless JWT authentication
             .csrf(csrf -> csrf.disable())
 
+            // Stateless session management
             .sessionManagement(session ->
-                session.sessionCreationPolicy(
-                    SessionCreationPolicy.STATELESS
-                )
+                    session.sessionCreationPolicy(
+                            SessionCreationPolicy.STATELESS
+                    )
             )
 
+            // Authentication provider
             .authenticationProvider(authenticationProvider())
 
+            // Exception handling
             .exceptionHandling(exception -> exception
 
-                .authenticationEntryPoint((request, response, ex) -> {
-                    response.setStatus(HttpStatus.UNAUTHORIZED.value());
-                })
+                    .authenticationEntryPoint(
+                            (request, response, ex) -> {
+                                response.setStatus(
+                                        HttpStatus.UNAUTHORIZED.value()
+                                );
+                            }
+                    )
 
-                .accessDeniedHandler((request, response, ex) -> {
-                    response.setStatus(HttpStatus.FORBIDDEN.value());
-                })
+                    .accessDeniedHandler(
+                            (request, response, ex) -> {
+                                response.setStatus(
+                                        HttpStatus.FORBIDDEN.value()
+                                );
+                            }
+                    )
             )
 
+            // Endpoint authorization
             .authorizeHttpRequests(auth -> auth
 
-                // Allow preflight requests
-                .requestMatchers(
-                    HttpMethod.OPTIONS, "/**"
-                ).permitAll()
+                    // Allow all CORS preflight requests
+                    .requestMatchers(
+                            HttpMethod.OPTIONS,
+                            "/**"
+                    ).permitAll()
 
-                // Public authentication and password recovery endpoints
-                .requestMatchers(
-                    HttpMethod.POST,
-                    "/api/auth/register",
-                    "/api/auth/login",
-                    "/api/auth/forgot-password",
-                    "/api/auth/verify-reset-otp",
-                    "/api/auth/reset-password"
-                ).permitAll()
+                    // Public authentication endpoints
+                    .requestMatchers(
+                            HttpMethod.POST,
+                            "/api/auth/register",
+                            "/api/auth/login",
+                            "/api/auth/forgot-password",
+                            "/api/auth/verify-reset-otp",
+                            "/api/auth/reset-password"
+                    ).permitAll()
 
-                // Public event viewing endpoints
-                .requestMatchers(
-                    HttpMethod.GET,
-                    "/api/events/**"
-                ).permitAll()
+                    // Public event viewing
+                    .requestMatchers(
+                            HttpMethod.GET,
+                            "/api/events/**"
+                    ).permitAll()
 
-                // Admin APIs
-                .requestMatchers("/api/admin/**")
-                    .hasRole("ADMIN")
+                    // Admin APIs
+                    .requestMatchers("/api/admin/**")
+                            .hasRole("ADMIN")
 
-                // Organizer APIs
-                .requestMatchers("/api/organizer/**")
-                    .hasAnyRole("ADMIN", "ORGANIZER")
+                    // Organizer APIs
+                    .requestMatchers("/api/organizer/**")
+                            .hasAnyRole("ADMIN", "ORGANIZER")
 
-                // Customer APIs
-                .requestMatchers("/api/customer/**")
-                    .hasAnyRole("ADMIN", "CUSTOMER")
+                    // Customer APIs
+                    .requestMatchers("/api/customer/**")
+                            .hasAnyRole("ADMIN", "CUSTOMER")
 
-                // Financial APIs: Admin and Organizer only
-                .requestMatchers("/api/finance/**")
-                    .hasAnyRole("ADMIN", "ORGANIZER")
+                    // Finance APIs
+                    .requestMatchers("/api/finance/**")
+                            .hasAnyRole("ADMIN", "ORGANIZER")
 
-                // Event creation
-                .requestMatchers(HttpMethod.POST, "/api/events/**")
-                    .hasAnyRole("ADMIN", "ORGANIZER")
+                    // Event creation
+                    .requestMatchers(
+                            HttpMethod.POST,
+                            "/api/events/**"
+                    ).hasAnyRole("ADMIN", "ORGANIZER")
 
-                // Event updates
-                .requestMatchers(HttpMethod.PUT, "/api/events/**")
-                    .hasAnyRole("ADMIN", "ORGANIZER")
+                    // Event updates
+                    .requestMatchers(
+                            HttpMethod.PUT,
+                            "/api/events/**"
+                    ).hasAnyRole("ADMIN", "ORGANIZER")
 
-                // Event deletion
-                .requestMatchers(HttpMethod.DELETE, "/api/events/**")
-                    .hasAnyRole("ADMIN", "ORGANIZER")
+                    // Event deletion
+                    .requestMatchers(
+                            HttpMethod.DELETE,
+                            "/api/events/**"
+                    ).hasAnyRole("ADMIN", "ORGANIZER")
 
-                // Organizer booking API
-                .requestMatchers("/api/bookings/organizer")
-                    .hasAnyRole("ADMIN", "ORGANIZER")
+                    // Organizer booking API
+                    .requestMatchers("/api/bookings/organizer")
+                            .hasAnyRole("ADMIN", "ORGANIZER")
 
-                // Customer booking APIs
-                .requestMatchers("/api/bookings/**")
-                    .hasRole("CUSTOMER")
+                    // Customer booking APIs
+                    .requestMatchers("/api/bookings/**")
+                            .hasRole("CUSTOMER")
 
-                // All remaining endpoints require authentication
-                .anyRequest().authenticated()
+                    // All remaining endpoints require authentication
+                    .anyRequest().authenticated()
             )
 
+            // JWT authentication filter
             .addFilterBefore(
-                jwtAuthenticationFilter,
-                UsernamePasswordAuthenticationFilter.class
+                    jwtAuthenticationFilter,
+                    UsernamePasswordAuthenticationFilter.class
             );
 
         return http.build();
